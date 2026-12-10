@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PRESISI</title>
+  <meta name="description" content="Presensi Siswa dan Sistem Informasi Terintegrasi SMAN 1 Empang">
+  <meta name="theme-color" content="#0f1b33">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PRESISI">
+
+  <script>
+    /* =====================================================================
+       SATU-SATUNYA BARIS YANG PERLU DIUBAH:
+       Ganti teks di antara tanda kutip dengan link /exec PRESISI Anda.
+       Contoh: "https://script.google.com/macros/s/AKfycb.../exec"
+       ===================================================================== */
+    const ALAMAT_PRESISI = "TEMPEL_LINK_EXEC_DI_SINI";
+  </script>
+
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1b33; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+    #app {
+      position: fixed; border: 0; display: block; background: #f3f6fb;
+      top: env(safe-area-inset-top); left: env(safe-area-inset-left);
+      width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+      height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+    #layar {
+      position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; padding: 24px; text-align: center; color: #fff;
+      background: linear-gradient(160deg, #0f1b33 0%, #15357a 60%, #2563eb 130%);
+      transition: opacity .35s;
+    }
+    #layar.hilang { opacity: 0; pointer-events: none; }
+    #layar img { width: 120px; height: 120px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    #layar h1 { margin: 0; font-size: 30px; letter-spacing: .5px; }
+    #layar p { margin: 0; color: #c7d6f5; font-size: 16px; max-width: 340px; line-height: 1.5; }
+    .putar { width: 34px; height: 34px; border-radius: 50%; border: 4px solid rgba(255,255,255,.25); border-top-color: #fff; animation: putar 0.9s linear infinite; }
+    @keyframes putar { to { transform: rotate(360deg); } }
+    #layar button, #pasang button {
+      font: inherit; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px; padding: 13px 22px; min-height: 48px; cursor: pointer;
+    }
+    #layar button { background: #fff; color: #0f1b33; }
+    #pasang {
+      position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+      display: none; align-items: center; gap: 12px; background: #fff; color: #0f172a; border-radius: 16px; padding: 12px 14px;
+      box-shadow: 0 10px 30px rgba(15,27,51,.35); max-width: 520px; margin: 0 auto;
+    }
+    #pasang img { width: 46px; height: 46px; border-radius: 11px; flex: 0 0 46px; }
+    #pasang .tx { flex: 1; font-size: 15px; line-height: 1.35; }
+    #pasang .tx b { display: block; font-size: 16px; }
+    #pasang .ok { background: #2563eb; color: #fff; padding: 11px 16px; }
+    #pasang .nanti { background: transparent; color: #64748b; padding: 11px 8px; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <div id="layar" role="status">
+    <img src="icon-512.png" alt="Logo PRESISI">
+    <h1>PRESISI</h1>
+    <p id="layarPesan">SMAN 1 Empang</p>
+    <div class="putar" id="layarPutar"></div>
+    <button type="button" id="layarCoba" style="display:none" onclick="muat()">Coba lagi</button>
+  </div>
+
+  <div id="pasang">
+    <img src="icon-192.png" alt="">
+    <div class="tx" id="pasangTeks"><b>Pasang PRESISI</b>Agar bisa dibuka dari layar utama.</div>
+    <button type="button" class="ok" id="pasangOk">Pasang</button>
+    <button type="button" class="nanti" id="pasangNanti">Nanti</button>
+  </div>
+
+  <script>
+    const layar = document.getElementById("layar");
+    const pesan = document.getElementById("layarPesan");
+    const putar = document.getElementById("layarPutar");
+    const coba = document.getElementById("layarCoba");
+    let bingkai = null, batasWaktu = null;
+
+    function tampilkanMasalah(teks) {
+      layar.classList.remove("hilang");
+      pesan.textContent = teks;
+      putar.style.display = "none";
+      coba.style.display = "inline-block";
+    }
+
+    function muat() {
+      if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(ALAMAT_PRESISI)) {
+        tampilkanMasalah("Alamat PRESISI belum diisi di berkas index.html. Hubungi admin sekolah.");
+        coba.style.display = "none";
+        return;
+      }
+      if (!navigator.onLine) { tampilkanMasalah("Tidak ada sambungan internet. Nyalakan data seluler atau Wi-Fi, lalu ketuk Coba lagi."); return; }
+      layar.classList.remove("hilang");
+      pesan.textContent = "Memuat...";
+      putar.style.display = "block";
+      coba.style.display = "none";
+      if (bingkai) bingkai.remove();
+      bingkai = document.createElement("iframe");
+      bingkai.id = "app";
+      bingkai.title = "PRESISI";
+      bingkai.allow = "clipboard-write; fullscreen";
+      bingkai.src = ALAMAT_PRESISI;
+      bingkai.onload = function() {
+        clearTimeout(batasWaktu);
+        setTimeout(function() { layar.classList.add("hilang"); }, 250);
+      };
+      document.body.insertBefore(bingkai, layar);
+      clearTimeout(batasWaktu);
+      batasWaktu = setTimeout(function() {
+        tampilkanMasalah("PRESISI lama merespons. Periksa sinyal internet, lalu ketuk Coba lagi.");
+      }, 30000);
+    }
+
+    window.addEventListener("online", function() { if (!bingkai || !layar.classList.contains("hilang")) muat(); });
+    muat();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(function() {});
+    }
+
+    /* ---------- Ajakan memasang aplikasi ---------- */
+    const kotak = document.getElementById("pasang");
+    const teks = document.getElementById("pasangTeks");
+    const ok = document.getElementById("pasangOk");
+    const terpasang = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    let ditunda = false;
+    try { ditunda = Number(localStorage.getItem("presisi_pasang_nanti") || 0) > Date.now(); } catch (e) {}
+    let ajakan = null;
+
+    document.getElementById("pasangNanti").onclick = function() {
+      kotak.style.display = "none";
+      try { localStorage.setItem("presisi_pasang_nanti", String(Date.now() + 7 * 86400000)); } catch (e) {}
+    };
+
+    window.addEventListener("beforeinstallprompt", function(e) {
+      e.preventDefault();
+      ajakan = e;
+      if (!terpasang && !ditunda) kotak.style.display = "flex";
+    });
+    ok.onclick = function() {
+      if (!ajakan) { kotak.style.display = "none"; return; }
+      ajakan.prompt();
+      ajakan.userChoice.finally(function() { ajakan = null; kotak.style.display = "none"; });
+    };
+    window.addEventListener("appinstalled", function() { kotak.style.display = "none"; });
+
+    // iPhone/iPad tidak punya tombol pasang otomatis: tampilkan petunjuk.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios && !terpasang && !ditunda) {
+      teks.innerHTML = "";
+      const b = document.createElement("b"); b.textContent = "Pasang PRESISI"; teks.appendChild(b);
+      teks.appendChild(document.createTextNode("Ketuk tombol Bagikan (kotak dengan panah ke atas), lalu pilih “Tambah ke Layar Utama”."));
+      ok.textContent = "Mengerti";
+      ok.onclick = function() { document.getElementById("pasangNanti").onclick(); };
+      kotak.style.display = "flex";
+    }
+  </script>
+</body>
+</html>
