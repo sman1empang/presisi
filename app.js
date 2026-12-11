@@ -1,4 +1,4 @@
-/* PRESISI - aplikasi terpasang (Tahap 26)
+/* PRESISI - aplikasi terpasang (Tahap 26, notifikasi ponsel Tahap 28)
    - Online  : menampilkan PRESISI lengkap di dalam bingkai.
    - Offline : guru tetap bisa mengisi presensi dan jurnal; data disimpan di ponsel
                lalu terkirim otomatis ke server saat ada sinyal.
@@ -6,7 +6,8 @@
 (function() {
   "use strict";
 
-  const K = {ingat: "presisi_app_ingat", user: "presisi_app_user", paket: "presisi_app_paket", antri: "presisi_app_antrian", pasang: "presisi_pasang_nanti"};
+  const K = {ingat: "presisi_app_ingat", user: "presisi_app_user", paket: "presisi_app_paket", antri: "presisi_app_antrian", pasang: "presisi_pasang_nanti",
+    notifNanti: "presisi_notif_nanti", notifKirim: "presisi_notif_terkirim"};
   const ALAMAT_OK = /^https:\/\/script\.google\.com\/.+\/exec$/.test(String(typeof ALAMAT_PRESISI === "string" ? ALAMAT_PRESISI : "").trim());
   const ALAMAT = ALAMAT_OK ? ALAMAT_PRESISI.trim() : "";
   const $ = function(id) { return document.getElementById(id); };
@@ -107,6 +108,7 @@
         simpanPengguna(r.profile);
         bukaOnline();
         latarBelakang();
+        siapkanNotif();
       } else if (r && r.hapus) {
         tulis(K.ingat, null);
         tampilkanMasuk(r.message && r.message !== "Silakan login." ? r.message : "");
@@ -183,7 +185,7 @@
       sesi = r.token;
       simpanPengguna(r.profile);
       window.__mauIngat = mauIngat;
-      const lanjut = function() { bukaOnline(); if (mauIngat) latarBelakang(); };
+      const lanjut = function() { bukaOnline(); if (mauIngat) latarBelakang(); if (!r.profile.mustChangePassword) siapkanNotif(); };
       if (mauIngat && !r.profile.mustChangePassword) {
         api("ingat", {token: sesi, perangkat: namaPerangkat()}).then(function(x) {
           if (x && x.success && x.ingat) tulis(K.ingat, x.ingat);
@@ -208,7 +210,7 @@
       const ingat = baca(K.ingat, null);
       if (!ingat) { tampilkanMasuk(jenis === "sesi-habis" ? "Sesi berakhir. Silakan login kembali." : ""); return; }
       api("masukIngat", {ingat: ingat}, 15000).then(function(r) {
-        if (r && r.success) { sesi = r.token; bukaOnline(); }
+        if (r && r.success) { sesi = r.token; bukaOnline(); siapkanNotif(); }
         else { if (r && r.hapus) tulis(K.ingat, null); tampilkanMasuk("Silakan login kembali."); }
       }).catch(function() { bukaOffline(false); });
     } else if (jenis === "password-diganti") {
@@ -223,8 +225,12 @@
 
   function keluarAplikasi() {
     const ingat = baca(K.ingat, null);
+    $("notif").style.display = "none";
     const hapusSemua = function() {
-      if (ingat) api("keluar", {ingat: ingat}).catch(function() {});
+      hentikanNotif().then(function(endpoint) {
+        if (ingat) api("keluar", {ingat: ingat, endpoint: endpoint}).catch(function() {});
+        else if (endpoint) api("hentikanLangganan", {endpoint: endpoint}).catch(function() {});
+      });
       tulis(K.ingat, null);
       tulis(K.paket, null);
       const sisa = antrian().filter(function(x) { return x.status !== "gagal"; });
@@ -653,6 +659,83 @@
     isi.appendChild(bawah);
   }
 
+  /* ---------- Notifikasi ponsel (Tahap 28) ---------- */
+  function dukungPush() {
+    return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  }
+  function kunciByte(b64) {
+    const pad = "=".repeat((4 - b64.length % 4) % 4);
+    const s = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  function samaKunci(buf, b64) {
+    if (!buf) return false;
+    const a = new Uint8Array(buf), b = kunciByte(b64);
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function daftarLangganan(publik) {
+    return navigator.serviceWorker.ready.then(function(reg) {
+      return reg.pushManager.getSubscription().then(function(lama) {
+        if (lama && samaKunci(lama.options && lama.options.applicationServerKey, publik)) return lama;
+        const buat = function() { return reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: kunciByte(publik)}); };
+        return lama ? lama.unsubscribe().then(buat, buat) : buat();
+      });
+    }).then(function(sub) {
+      const j = sub.toJSON();
+      const tanda = (pengguna() || {}).userId + "|" + j.endpoint + "|" + tglLokal();
+      if (baca(K.notifKirim, "") === tanda) return true;
+      return api("langganan", {token: sesi, langganan: {endpoint: j.endpoint, keys: j.keys}, perangkat: namaPerangkat()}).then(function(r) {
+        if (r && r.success) { tulis(K.notifKirim, tanda); return true; }
+        return false;
+      });
+    });
+  }
+  function siapkanNotif() {
+    if (!sesi || !dukungPush()) return;
+    api("vapid", {}, 15000).then(function(r) {
+      if (!r || !r.aktif || !r.publik) return;
+      const izin = Notification.permission;
+      if (izin === "granted") { daftarLangganan(r.publik).catch(function() {}); return; }
+      if (izin === "denied") return;
+      let ditunda = false;
+      try { ditunda = Number(localStorage.getItem(K.notifNanti) || 0) > Date.now(); } catch (e) {}
+      if (ditunda) return;
+      $("pasang").style.display = "none";
+      const kotak = $("notif");
+      kotak.style.display = "flex";
+      $("notifNanti").onclick = function() {
+        kotak.style.display = "none";
+        try { localStorage.setItem(K.notifNanti, String(Date.now() + 3 * 86400000)); } catch (e) {}
+      };
+      $("notifOk").onclick = function() {
+        kotak.style.display = "none";
+        Promise.resolve(Notification.requestPermission()).then(function(hasil) {
+          if (hasil !== "granted") { toast("Notifikasi tidak diizinkan. Bisa diaktifkan lagi lewat pengaturan aplikasi di ponsel.", 6000); return; }
+          return daftarLangganan(r.publik).then(function(ok) {
+            toast(ok ? "Notifikasi aktif di ponsel ini." : "Notifikasi belum berhasil didaftarkan. Coba buka ulang aplikasi.", 4500);
+          });
+        }).catch(function() { toast("Notifikasi belum berhasil didaftarkan. Coba buka ulang aplikasi.", 4500); });
+      };
+    }).catch(function() {});
+  }
+  // Berhenti berlangganan di ponsel ini; mengembalikan alamat langganan (atau "").
+  function hentikanNotif() {
+    tulis(K.notifKirim, null);
+    if (!dukungPush()) return Promise.resolve("");
+    return navigator.serviceWorker.getRegistration().then(function(reg) {
+      if (!reg) return "";
+      return reg.pushManager.getSubscription().then(function(sub) {
+        if (!sub) return "";
+        const ep = sub.endpoint;
+        return sub.unsubscribe().then(function() { return ep; }, function() { return ep; });
+      });
+    }).catch(function() { return ""; });
+  }
+
   /* ---------- Ajakan memasang aplikasi ---------- */
   (function() {
     const kotak = $("pasang"), teks = $("pasangTeks"), ok = $("pasangOk");
@@ -667,7 +750,7 @@
     window.addEventListener("beforeinstallprompt", function(e) {
       e.preventDefault();
       ajakan = e;
-      if (!terpasang && !ditunda) kotak.style.display = "flex";
+      if (!terpasang && !ditunda && $("notif").style.display !== "flex") kotak.style.display = "flex";
     });
     ok.onclick = function() {
       if (!ajakan) { kotak.style.display = "none"; return; }

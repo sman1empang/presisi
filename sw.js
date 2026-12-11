@@ -1,6 +1,6 @@
 // PRESISI - service worker: menyimpan kerangka aplikasi di ponsel agar bisa dibuka tanpa sinyal.
 // Data PRESISI (jadwal, siswa, antrian presensi) disimpan oleh app.js, bukan di sini.
-const CACHE = "presisi-app-v3";
+const CACHE = "presisi-app-v4";
 const BERKAS = ["./", "./index.html", "./app.js", "./app.css", "./manifest.webmanifest",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./favicon.png"];
 
@@ -26,5 +26,31 @@ self.addEventListener("fetch", function(e) {
       }).catch(function() { return lama || c.match("./index.html"); });
       return lama || baru;
     });
+  }));
+});
+
+// Tahap 28: notifikasi ponsel dari server PRESISI.
+self.addEventListener("push", function(e) {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = {isi: e.data ? e.data.text() : ""}; }
+  const judul = d.judul || "PRESISI";
+  e.waitUntil(self.registration.showNotification(judul, {
+    body: d.isi || "",
+    icon: "icon-192.png",
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    vibrate: [200, 100, 200],
+    data: {url: d.url || "./"}
+  }));
+});
+
+self.addEventListener("notificationclick", function(e) {
+  e.notification.close();
+  const tujuan = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(function(daftar) {
+    for (const c of daftar) {
+      if (c.url.indexOf(self.registration.scope) === 0 && "focus" in c) return c.focus();
+    }
+    return self.clients.openWindow(tujuan);
   }));
 });

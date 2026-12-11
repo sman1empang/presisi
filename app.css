@@ -130,3 +130,12 @@ input:focus, textarea:focus { outline: 2px solid rgba(37,99,235,.35); border-col
 #pasang .tx b { display: block; font-size: 16px; }
 #pasang .ok { background: var(--pri); border-color: var(--pri); color: #fff; padding: 10px 14px; }
 #pasang .nanti { border: 0; color: var(--mute); padding: 10px 6px; }
+
+/* Tahap 28: ajakan mengaktifkan notifikasi */
+#notif { position: fixed; z-index: 26; left: 12px; right: 12px; bottom: calc(12px + var(--sb)); display: none; align-items: center; gap: 12px; background: #fff; color: var(--ink); border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(15,27,51,.35); max-width: 520px; margin: 0 auto; border-left: 6px solid var(--pri); }
+#notif .lonceng { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: #e6f4f1; display: grid; place-items: center; color: var(--pri); }
+#notif .lonceng svg { width: 26px; height: 26px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#notif .tx { flex: 1; font-size: 15px; line-height: 1.35; }
+#notif .tx b { display: block; font-size: 16px; }
+#notif .ok { background: var(--pri); border-color: var(--pri); color: #fff; padding: 10px 14px; }
+#notif .nanti { border: 0; color: var(--mute); padding: 10px 6px; }
